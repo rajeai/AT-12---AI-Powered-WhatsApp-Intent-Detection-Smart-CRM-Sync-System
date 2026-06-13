@@ -1,0 +1,574 @@
+{
+  "name": "AT : 12 - AI-Powered WhatsApp Intent Detection & Smart CRM Sync System",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1565d7d7-d42e-41c8-a3c8-4ccd59d0f257",
+              "name": "phone",
+              "value": "={{ $json.body.From?.replace(\"whatsapp:\", \"\") || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "cc1d6456-a2ff-4c19-8d62-52bf6239d1bf",
+              "name": "message",
+              "value": "={{ $json.body.Body }}",
+              "type": "string"
+            },
+            {
+              "id": "bd34f0f9-c19d-4f70-af82-f9a51cd21792",
+              "name": "source",
+              "value": "whatsapp",
+              "type": "string"
+            },
+            {
+              "id": "42a2ce09-2a44-4ac0-84ee-7cd599e730a5",
+              "name": "name",
+              "value": "={{ $json.body.ProfileName?.trim() || \"Unknown\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1136,
+        224
+      ],
+      "id": "1ac41fd1-ab66-4dbc-9780-71145b05aee9",
+      "name": "Edit Fields-Normalize - WhatsApp"
+    },
+    {
+      "parameters": {
+        "url": "=https://www.zohoapis.in/crm/v2/Leads/search?criteria=(Phone:equals:{{ $json.phone }})",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -896,
+        224
+      ],
+      "id": "2b5604df-1974-4f94-8bee-3a33611d3bda",
+      "name": "HTTP Request-Search Lead - Phone",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "jWDyGreWeJ5ebPDV",
+          "name": "Unnamed credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1a404d0b-8650-4603-a147-c4ebe9b1128f",
+              "leftValue": "={{ $json.data?.length || 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -688,
+        224
+      ],
+      "id": "1c9b9078-5854-43ae-9328-bbe75a96452c",
+      "name": "If-Check Lead Exists"
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "Company": "QuickSolveAI",
+        "lastName": "={{ $('Edit Fields-Normalize - WhatsApp').item.json.name }}",
+        "additionalFields": {
+          "customFields": {
+            "customFields": [
+              {
+                "fieldId": "Reply_Status",
+                "value": "WhatsApp Reply"
+              },
+              {
+                "fieldId": "Reply_History",
+                "value": "={{  ($node[\"HTTP Request-Search Lead - Phone\"].json.data[0].Reply_History || '') +  '\\n[' + new Date().toLocaleString() + '] ' +  $('Edit Fields-Normalize - WhatsApp').item.json.message  }}"
+              },
+              {
+                "fieldId": "Reply_Count",
+                "value": "={{ ($json.data[0].Reply_Count || 0) + 1 }}"
+              },
+              {
+                "fieldId": "Last_Reply_Time",
+                "value": "={{ new Date(new Date().getTime() + (5.5 * 60 * 60 * 1000))    .toISOString()    .split('.')[0]    .replace('Z', '+05:30') }}"
+              }
+            ]
+          },
+          "Description": "=={{ \n\"Priority: \" + $json.priority + \n\" | Intent: \" + $json.intent + \n\" | Review: \" + $json.needs_review \n}}",
+          "Email": "={{ $json.email_extracted }}",
+          "Full_Name": "={{ $('Edit Fields-Normalize - WhatsApp').item.json.name }}",
+          "Industry": "={{ $json.tag }}",
+          "Lead_Source": "={{ $('Edit Fields-Normalize - WhatsApp').item.json.source }}",
+          "Lead_Status": "=={{ $json.lead_status }}",
+          "Phone": "={{ $('Edit Fields-Normalize - WhatsApp').item.json.phone }}"
+        }
+      },
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        320,
+        384
+      ],
+      "id": "2d0c8566-b9e8-4499-af68-d314baaa0135",
+      "name": "Create a lead",
+      "credentials": {
+        "zohoOAuth2Api": {
+          "id": "ySpGjAUufdOcNkoc",
+          "name": "Zoho OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "update",
+        "leadId": "={{ $node[\"HTTP Request-Search Lead - Phone\"].json.data[0].id }}",
+        "updateFields": {
+          "customFields": {
+            "customFields": [
+              {
+                "fieldId": "Reply_Status",
+                "value": "WhatsApp reply"
+              },
+              {
+                "fieldId": "Reply_History",
+                "value": "={{ \n($node[\"HTTP Request-Search Lead - Phone\"].json.data[0].Reply_History || '') + \n'\\n[' + new Date().toLocaleString() + '] ' + \n$('Edit Fields-Normalize - WhatsApp').item.json.message \n}}"
+              },
+              {
+                "fieldId": "Reply_Count",
+                "value": "={{ ($node[\"HTTP Request-Search Lead - Phone\"].json.data[0].Reply_Count || 0) + 1 }}"
+              },
+              {
+                "fieldId": "Last_Reply_Time",
+                "value": "={{ new Date(new Date().getTime() + (5.5 * 60 * 60 * 1000))    .toISOString()    .split('.')[0]    .replace('Z', '+05:30') }}"
+              }
+            ]
+          },
+          "Description": "={{ \n\"Priority: \" + $json.priority + \n\" | Intent: \" + $json.intent + \n\" | Review: \" + $json.needs_review \n}}",
+          "Email": "={{ \n$json.email_extracted ? String($json.email_extracted) : undefined \n}}",
+          "Industry": "={{ $json.tag }}",
+          "Last_Name": "={{ $('Edit Fields-Normalize - WhatsApp').item.json.name }}",
+          "Lead_Source": "={{ $('Edit Fields-Normalize - WhatsApp').item.json.source }}",
+          "Lead_Status": "={{ $json.lead_status }}",
+          "Phone": "={{ $('Edit Fields-Normalize - WhatsApp').item.json.phone }}"
+        }
+      },
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        304,
+        32
+      ],
+      "id": "196f987f-4c83-4e9c-9f88-a45bf389c573",
+      "name": "Update a lead",
+      "credentials": {
+        "zohoOAuth2Api": {
+          "id": "ySpGjAUufdOcNkoc",
+          "name": "Zoho OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-incoming",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1344,
+        224
+      ],
+      "id": "d785d2ca-889d-44d2-bcc0-b31a3562c326",
+      "name": "Webhook-WhatsApp Reply",
+      "webhookId": "d5ce66d5-b7d4-4a31-85b7-44bb7264fd7f"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "=You are an intent classification assistant.\n\nClassify the user message into ONE of these:\n- Interested\n- Inquiry\n- Complaint\n- Not Interested\n\nAlso extract email if present.\n\nSTRICT RULES:\n- Always return valid JSON\n- Do NOT return empty values\n- If no email → return null\n- If unclear → choose closest intent\n\nOutput format:\n{\n  \"intent\": \"Interested | Inquiry | Complaint | Not Interested\",\n  \"email\": \"email or null\"\n}\n\n"
+            },
+            {
+              "content": "={{ $('Edit Fields-Normalize - WhatsApp').item.json.message }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        -464,
+        32
+      ],
+      "id": "cc21d234-9d73-4087-b2bf-0c569dc63a7e",
+      "name": "Message a model-update LEAD",
+      "credentials": {
+        "openAiApi": {
+          "id": "lHnVrm81AjgAZNPE",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c49e339a-4f49-4fd4-bc95-ad3d19eb916b",
+              "name": "intent",
+              "value": "={{ JSON.parse($json.output[0].content[0].text).intent }}",
+              "type": "string"
+            },
+            {
+              "id": "377e24e1-1521-49a8-ad89-a8fbe934012b",
+              "name": "email_extracted",
+              "value": "={{ JSON.parse($json.output[0].content[0].text).email }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -112,
+        32
+      ],
+      "id": "ed5e1e1b-faa2-4834-b816-d0bf2fb58757",
+      "name": "Edit Fields-update LEAD"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "36025e6d-987d-48bf-9af0-d1f4b2adb5c5",
+              "name": "lead_status",
+              "value": "={{ \n$json.intent === \"Interested\" ? \"Hot\" :\n$json.intent === \"Inquiry\" ? \"Open\" :\n$json.intent === \"Complaint\" ? \"Escalated\" :\n$json.intent === \"Not Interested\" ? \"Closed\" :\n\"Open\"\n}}",
+              "type": "string"
+            },
+            {
+              "id": "3e407558-f156-43b2-9832-d235105df658",
+              "name": "priority",
+              "value": "={{ \n$json.intent === \"Interested\" ? \"High\" :\n$json.intent === \"Complaint\" ? \"High\" :\n$json.intent === \"Inquiry\" ? \"Medium\" :\n$json.intent === \"Not Interested\" ? \"Low\" :\n\"Medium\"\n}}",
+              "type": "string"
+            },
+            {
+              "id": "5c61a5f7-458c-41e6-8905-fb30b54d1859",
+              "name": "tag",
+              "value": "={{ \n$json.intent === \"Interested\" ? \"sales\" :\n$json.intent === \"Inquiry\" ? \"inquiry\" :\n$json.intent === \"Complaint\" ? \"support\" :\n$json.intent === \"Not Interested\" ? \"lost\" :\n\"review\"\n}}",
+              "type": "string"
+            },
+            {
+              "id": "19793ca1-3257-43cf-9bdb-f08114e310a2",
+              "name": "needs_review",
+              "value": "={{ [\"Interested\",\"Inquiry\",\"Complaint\",\"Not Interested\"].includes($json.intent) ? \"No\" : \"Yes\"}}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        96,
+        32
+      ],
+      "id": "f69c3175-9d37-4249-8377-af21027b3dd1",
+      "name": "Edit Fields-Mapping - update LEAD"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "=You are an intent classification assistant.\n\nClassify the user message into ONE of these:\n- Interested\n- Inquiry\n- Complaint\n- Not Interested\n\nAlso extract email if present.\n\nSTRICT RULES:\n- Always return valid JSON\n- Do NOT return empty values\n- If no email → return null\n- If unclear → choose closest intent\n\nOutput format:\n{\n  \"intent\": \"Interested | Inquiry | Complaint | Not Interested\",\n  \"email\": \"email or null\"\n}\n\n"
+            },
+            {
+              "content": "={{ $('Edit Fields-Normalize - WhatsApp').item.json.message }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        -448,
+        384
+      ],
+      "id": "8580827e-e7c7-4438-bfbc-832b5ce58d7e",
+      "name": "Message a model-create LEAD",
+      "credentials": {
+        "openAiApi": {
+          "id": "lHnVrm81AjgAZNPE",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c49e339a-4f49-4fd4-bc95-ad3d19eb916b",
+              "name": "intent",
+              "value": "={{ JSON.parse($json.output[0].content[0].text).intent }}",
+              "type": "string"
+            },
+            {
+              "id": "377e24e1-1521-49a8-ad89-a8fbe934012b",
+              "name": "email_extracted",
+              "value": "={{ JSON.parse($json.output[0].content[0].text).email }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -96,
+        384
+      ],
+      "id": "7885bf25-86c5-447b-b049-d388679b5988",
+      "name": "Edit Fields-create LEAD"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "36025e6d-987d-48bf-9af0-d1f4b2adb5c5",
+              "name": "lead_status",
+              "value": "={{ \n$json.intent === \"Interested\" ? \"Hot\" :\n$json.intent === \"Inquiry\" ? \"Open\" :\n$json.intent === \"Complaint\" ? \"Escalated\" :\n$json.intent === \"Not Interested\" ? \"Closed\" :\n\"Open\"\n}}",
+              "type": "string"
+            },
+            {
+              "id": "3e407558-f156-43b2-9832-d235105df658",
+              "name": "priority",
+              "value": "={{ \n$json.intent === \"Interested\" ? \"High\" :\n$json.intent === \"Complaint\" ? \"High\" :\n$json.intent === \"Inquiry\" ? \"Medium\" :\n$json.intent === \"Not Interested\" ? \"Low\" :\n\"Medium\"\n}}",
+              "type": "string"
+            },
+            {
+              "id": "5c61a5f7-458c-41e6-8905-fb30b54d1859",
+              "name": "tag",
+              "value": "={{ \n$json.intent === \"Interested\" ? \"sales\" :\n$json.intent === \"Inquiry\" ? \"inquiry\" :\n$json.intent === \"Complaint\" ? \"support\" :\n$json.intent === \"Not Interested\" ? \"lost\" :\n\"review\"\n}}",
+              "type": "string"
+            },
+            {
+              "id": "19793ca1-3257-43cf-9bdb-f08114e310a2",
+              "name": "needs_review",
+              "value": "={{ [\"Interested\",\"Inquiry\",\"Complaint\",\"Not Interested\"].includes($json.intent) ? \"No\" : \"Yes\"}}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        112,
+        384
+      ],
+      "id": "6dc0efce-2b8b-4ebe-8098-f5cfaa5e1451",
+      "name": "Edit Fields-Mapping - create LEAD"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Edit Fields-Normalize - WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request-Search Lead - Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request-Search Lead - Phone": {
+      "main": [
+        [
+          {
+            "node": "If-Check Lead Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If-Check Lead Exists": {
+      "main": [
+        [
+          {
+            "node": "Message a model-update LEAD",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model-create LEAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook-WhatsApp Reply": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields-Normalize - WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a lead": {
+      "main": [
+        []
+      ]
+    },
+    "Message a model-update LEAD": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields-update LEAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields-update LEAD": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields-Mapping - update LEAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields-Mapping - update LEAD": {
+      "main": [
+        [
+          {
+            "node": "Update a lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model-create LEAD": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields-create LEAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields-create LEAD": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields-Mapping - create LEAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields-Mapping - create LEAD": {
+      "main": [
+        [
+          {
+            "node": "Create a lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "455cf705-4204-4d9f-ac3b-48f6f519d875",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a068ff90356583b2f51e8edb675fea9c3df08a602fafa00a4012ed7b39bac777"
+  },
+  "nodeGroups": [],
+  "id": "k5NWOyDL0VhWDesk",
+  "tags": []
+}
